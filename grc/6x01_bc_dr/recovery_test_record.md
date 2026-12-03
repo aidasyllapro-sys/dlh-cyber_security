@@ -97,26 +97,13 @@ artifact is a judgment step, not a zero-cost one; see the timing caveat above.
 **Actual:** 5
 **Outcome:** PASS
 
-## Recovery Validation
+This is a genuine, exact-match validation, not an approximate one: the row count returned by SQLite was
+compared character-for-character against the expected value of `5` stated in both
+`recovery_test/lab_config.env` (`EXPECTED_ROW_COUNT=5`) and `recovery_test/expected_lis_records.txt`. A
+result of `4` or `6` would have been logged as FAIL and would have blocked progression to Condition 3's
+critical-value check, per the runbook's deviation-handling rule for this step.
 
-**Recovered database file:**
-
-```text
--rw-r--r-- 1 root root 12288 Dec  3 20:24 /tmp/meddefense-dr-test/recovery/lis_recovered.db
-```
-
-**Critical values accessible:**
-
-```text
-MRN-10043|BMP|K+: 6.1 mEq/L|1
-MRN-10045|TROPONIN|0.08 ng/mL|1
-```
-
-Both critical values — `MRN-10043` (BMP, K+ 6.1 mEq/L, `critical_flag=1`) and `MRN-10045` (Troponin,
-0.08 ng/mL, `critical_flag=1`) — are present, correctly flagged, and match
-`recovery_test/expected_lis_records.txt` exactly.
-
-## Unplanned Condition 4: Backup manifest encoding defect (discovered during this test, not in the brief)
+### Condition 4: Backup manifest encoding defect (discovered during this test, not requested in the brief)
 
 This condition was not one of the three the task brief asked for, but it was real and it blocked Step 2 on
 the first attempt, so it is recorded here rather than left out.
@@ -150,22 +137,66 @@ followed by a re-run of `sha256sum -c backup_manifest.sha256`, which returned:
 ```
 
 **Time added:** 10 seconds across the two logged steps (Step 02 FAIL + Step 03 PASS).
+**Resolution outcome:** PASS, after correction.
 **Recommendation:** fix the manifest generation process so it never writes a BOM in the first place (for
 example, generate it with `sha256sum file > manifest` from a shell whose locale does not inject one), rather
 than relying on every future recovery operator to independently discover and strip it under time pressure.
 
+## Recovery Validation
+
+**Recovered database file:**
+
+```text
+-rw-r--r-- 1 root root 12288 Dec  3 20:24 /tmp/meddefense-dr-test/recovery/lis_recovered.db
+```
+
+**Critical values accessible:**
+
+```text
+MRN-10043|BMP|K+: 6.1 mEq/L|1
+MRN-10045|TROPONIN|0.08 ng/mL|1
+```
+
+Both critical values — `MRN-10043` (BMP, K+ 6.1 mEq/L, `critical_flag=1`) and `MRN-10045` (Troponin,
+0.08 ng/mL, `critical_flag=1`) — are present, correctly flagged, and match
+`recovery_test/expected_lis_records.txt` exactly.
+
 ## Test Result
+
+### Actual time versus declared RTO — the direct comparison
+
+| Measure | Value |
+|---|---|
+| Declared RTO | 30 minutes (1,800 seconds) |
+| Actual measured recovery time | 0 minutes 45 seconds (45 seconds), per `recovery_timer.sh SUMMARY` |
+| Difference | 1,755 seconds under the declared RTO |
+| Actual time as a percentage of the declared RTO | 45 ÷ 1,800 ≈ 2.5% of the allowed window |
+| RTO met? | YES, by this raw number — 45 seconds is less than 1,800 seconds |
 
 **Actual recovery time:** 0m 45s (per `recovery_timer.sh SUMMARY`, measured from the first `START` call to
 the `SUMMARY` call)
 **RTO met:** YES (45 seconds against a 30-minute declared RTO)
 **Test outcome:** CONDITIONAL PASS
 
+### Honest assessment of what that comparison actually proves
+
+Reporting "RTO met: YES" on its own would be the glossy, nothing-to-see-here report James Chen explicitly
+said he did not want, so this is spelled out plainly: a result of 45 seconds against a 1,800-second RTO is
+**not strong evidence that the 30-minute RTO is achievable in a real incident.** The test completed at roughly
+2.5% of the allowed time because every command was run by a script with no human reading, typing, or
+deciding involved — it proves the scripted command sequence is correct and fast, not that a human operator
+under incident pressure would recover inside 30 minutes. The margin between 45 seconds and 1,800 seconds is
+so large that this test cannot distinguish between "the RTO is comfortably achievable" and "the RTO is
+unachievable once realistic human response time, phone escalation, and decision-making are added back in."
+The next recovery test should be run by a human operator working from `recovery_runbooks.md` without this
+script doing the typing, specifically so the RTO comparison means something closer to what James Chen is
+actually asking for.
+
 **Why CONDITIONAL PASS and not a plain PASS:** the recovery itself completed well inside the declared RTO and
 every validation check succeeded. It is marked CONDITIONAL rather than a plain PASS for two reasons, in
 keeping with James Chen's explicit instruction not to report "everything went fine":
 
-1. The runbook as written (Condition 1) and the backup manifest as shipped (Unplanned Condition 4) both
+1. The runbook as written (Condition 1) and the backup manifest as shipped (Condition 4) both
    failed on first attempt. The test passed because the operator corrected both deviations in real time, not
    because the documented procedure and the backup artifact worked as delivered. Both defects should be
    fixed at the source — the runbook's path and the manifest's encoding — so the next test does not have to
