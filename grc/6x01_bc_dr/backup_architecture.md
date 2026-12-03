@@ -2,8 +2,8 @@
 
 **Version:** 1.0
 **Classification:** Confidential
-**Prepared by:** Aïda S.
-**Date:** 03/12/2026
+**Prepared by:** [Your name]
+**Date:** [Date]
 **CISO approval:** _________________________ Date: _________
 
 ## Strategy Overview
@@ -41,8 +41,56 @@ use configuration snapshots or exports, since there is no transactional database
 itself use a combination of configuration backup and index/catalog snapshot.
 
 Per Finding 4 ("Backup Completion Is Not Verification"), every system below specifies a verification method
-beyond "job completed successfully": hash validation, a scheduled restore test, or record-count/application-
-level checks, each with a named responsible role and testing cadence.
+that goes beyond completion logs: a log entry saying "completed successfully" only proves a job ended, not
+that the resulting backup is restorable. Each per-system specification therefore names a concrete
+verification method instead — hash validation, a scheduled restore test, or a record-count/application-level
+check — together with a named responsible role and a testing cadence, so that "verified" means someone
+independently confirmed the backup can actually be used, not merely that it finished running.
+
+### 3-2-1 Rule Rationale
+
+This architecture follows the 3-2-1 backup rule for every Tier 1 and Tier 2 system: at all times, there must
+be **at least 3 total copies of the data** (the production copy plus at least 2 backup copies), those backup
+copies must be held on **at least 2 different storage media or platforms**, and **at least 1 copy must be
+geographically separate (off-site)** from the production data center. The rule exists because any single
+point of backup failure — a single destination, a single media type, or a single site — can be lost in the
+same event that takes out production, which defeats the purpose of having a backup at all. Mapped onto the
+systems in this architecture:
+
+- **3 copies:** for every system below, the production system itself is copy 1; the on-site primary
+  destination (NAS, storage cluster, backup share, or vendor-hosted replica) is copy 2; the off-site
+  secondary destination (cloud archive, S3 account, encrypted Git repository, isolated backup account, or
+  vendor cold archive) is copy 3. Several systems (Epic EHR, the Laboratory Information System) carry
+  additional intermediate copies — transaction logs or 15-minute replication points — on top of this minimum.
+- **2 different media/platforms:** on-site destinations use local disk-based storage (NAS arrays, storage
+  clusters, local shares) while off-site destinations use a structurally different platform — object storage
+  in the cloud, a separate Git hosting platform, or a vendor-managed DR site — so that a failure mode specific
+  to one storage technology (for example, a local RAID controller or SAN fault) does not also destroy the
+  other copy.
+- **1 copy off-site:** every Tier 1 system's secondary destination is physically and administratively
+  separate from the MedDefense data center, which is what makes the Full Data Center Loss restoration
+  sequence below possible at all — if every copy were on-site, a data center loss would destroy the
+  production system and every backup simultaneously, regardless of how good the backup schedule looked on
+  paper. This is why Medical Device Integration Gateway's missing secondary destination (Finding 2) was a
+  3-2-1 violation, not just a minor gap: without it, that system had only 2 copies and 0 off-site copies, and
+  a data center loss would have destroyed both.
+
+### Dependency-Aware Design Rationale
+
+A backup and recovery design that only tracks each system's own RTO/RPO in isolation is incomplete, because
+no system in this environment recovers alone. `backup_architecture/dependency_map_seed.md` and
+`bia/meddefense_system_inventory.csv` both establish that Network Core and Active Directory sit underneath
+nearly every clinical and business system in scope, and that the Backup and DR Infrastructure platform is
+itself the thing every other system's recovery depends on for backup location and integrity information.
+
+This means a system's individually assigned RTO is only achievable if everything it depends on is restored
+first, within that dependency's own RTO — a Tier 1 RTO for the Laboratory Information System is not real if
+Network Core or Active Directory are still down. For that reason, this architecture does not treat RTO/RPO
+compliance as 9 independent system-level facts; every per-system restoration sequence below explicitly states
+which systems must already be up before that system's own restore can begin, and the Full Data Center Loss
+sequence and the Dependency Restore Constraints section translate those per-system prerequisites into a
+single, ordered, dependency-based plan — explicitly not an alphabetical list — so that systems are brought
+back in an order that is actually achievable, not just individually well-specified.
 
 ## RPO Compliance Verification
 
