@@ -1,0 +1,12 @@
+[STEP 01] Identify recovery target         | Start: 20:23:58 | End: 20:23:58 | Duration: 0m 0s | PASS
+[STEP 02] Verify backup integrity          | Start: 20:24:01 | End: 20:24:07 | Duration: 0m 6s | FAIL
+[STEP 03] Verify backup integrity (retry after BOM fix) | Start: 20:24:07 | End: 20:24:11 | Duration: 0m 4s | PASS
+[STEP 04] Create recovery workspace        | Start: 20:24:11 | End: 20:24:11 | Duration: 0m 0s | PASS
+[STEP 05] Decompress backup (old runbook path) | Start: 20:24:14 | End: 20:24:19 | Duration: 0m 5s | FAIL
+[STEP 06] Decompress backup (corrected lab path) | Start: 20:24:19 | End: 20:24:19 | Duration: 0m 0s | PASS
+[STEP 07] Restore SQL dump into SQLite     | Start: 20:24:33 | End: 20:24:33 | Duration: 0m 0s | PASS
+[STEP 08] Row count check                  | Start: 20:24:38 | End: 20:24:38 | Duration: 0m 0s | PASS
+[STEP 09] Critical values check            | Start: 20:24:38 | End: 20:24:38 | Duration: 0m 0s | PASS
+[STEP 10] Inspect app_config.env           | Start: 20:24:43 | End: 20:24:43 | Duration: 0m 0s | PASS
+[STEP 11] Apply local recovery override and validate | Start: 20:24:43 | End: 20:24:43 | Duration: 0m 0s | PASS
+[STEP 12] Record clinical team notification | Start: 20:24:43 | End: 20:24:43 | Duration: 0m 0s | PASS
